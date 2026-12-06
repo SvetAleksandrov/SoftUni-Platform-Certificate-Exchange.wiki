@@ -1,4 +1,7 @@
 
+
+
+
 # SecureCert Portal – Business and Technical Documentation
 
 **Project:** SecureCert Portal  
@@ -210,6 +213,7 @@ The current application covers:
 - Automated testing.
 - Continuous integration.
 - Optimistic concurrency management.
+- Centralized reusable validation and application constants.
 
 ### 5.2. Out of Scope
 
@@ -453,7 +457,6 @@ Relevant certificate metadata may include:
 - Hostname.
 - Subject.
 - Issuer.
-- Serial number.
 - Certificate thumbprint.
 - Valid From.
 - Valid To.
@@ -474,7 +477,7 @@ The business lifecycle distinguishes between:
 
 These are conceptual business states and lifecycle conditions.
 
-The exact persisted status values are defined by the application's implementation.
+The persisted `CertificateStatus` values are `Draft`, `Submitted`, `UnderReview`, `Approved`, and `Rejected`. Expiration is a validity-date condition rather than a separate persisted status.
 
 Certificate validity and administrative approval are separate concepts.
 
@@ -675,6 +678,90 @@ The project follows these architectural objectives:
 - Extensibility.
 - Business-oriented domain modeling.
 
+### 11.8. Centralized Constants and Validation
+
+The application introduces a centralized Common directory to improve maintainability, consistency, and code reusability.
+
+#### Directory Structure
+
+```text
+Common/
+├── ValidationConstants.cs
+├── ValidationMessages.cs
+└── ApplicationConstants.cs
+```
+
+#### Responsibilities
+
+| Component | Responsibility |
+|---|---|
+| ValidationConstants | Shared validation limits and constraints |
+| ValidationMessages | Reusable validation error messages |
+| ApplicationConstants | Application roles and pagination settings |
+
+#### Centralized Validation
+
+Validation constants are referenced by Entity Models, ViewModels, Controllers, and Services where applicable.
+
+The centralized approach includes:
+
+- Minimum and maximum field lengths.
+- Entity identifier ranges.
+- Certificate file size limits.
+- Supported certificate file extensions.
+- Certificate hostname constraints.
+- Password-related lengths.
+- Audit field constraints.
+- Shared validation messages.
+
+Business validation logic remains within the corresponding application components. Entity Framework Core derives applicable database constraints from entity model attributes.
+
+| Example constraint | Current value |
+|---|---|
+| Organization name | 3–150 characters |
+| Certificate target hostname | Maximum 253 characters |
+| Audit hostname | Maximum 255 characters |
+| Certificate description | Maximum 500 characters |
+| Review comment | Maximum 1000 characters |
+| Certificate upload size | 256 KB (262,144 bytes) |
+| Supported certificate extensions | `.cer`, `.crt`, `.pem` |
+| New password form minimum | 12 characters |
+| Generated temporary password | 20 characters |
+| Default page size | 10 records |
+
+Password-related constants do not replace the separate ASP.NET Core Identity password policy. Not every literal or validation rule is centralized.
+
+#### Architectural Benefits
+
+- Single source for shared validation values.
+- Reduced code duplication.
+- Reduced usage of Magic Numbers and Magic Strings.
+- Improved maintainability.
+- Consistent validation across application layers.
+- Simplified future changes.
+- Reduced risk of inconsistent validation limits.
+
+Changes affecting database-backed constraints may require an Entity Framework Core migration.
+
+The refactoring preserves existing validation limits, business functionality, and database structure.
+
+### 11.9. Final User Interface Refinements
+
+The application provides consistent styling for primary and secondary actions across business modules.
+
+Final interface improvements include:
+
+- Consistent outlined Cancel buttons.
+- Improved text contrast.
+- Improved button spacing.
+- Consistent hover states.
+- Keyboard focus visibility.
+- Centralized CSS styling through portal-ui.css.
+
+These improvements apply to organization, user, and certificate management forms.
+
+The changes are presentation-related and do not modify business logic or database structure.
+
 ---
 
 ## 12. Technology Stack
@@ -707,8 +794,7 @@ The project follows these architectural objectives:
 | Entity | Description |
 |---|---|
 | Organization | Represents a registered organization |
-| ApplicationUser | Represents an application user |
-| OrganizationUser | Represents an association between a user and an organization |
+| ApplicationUser | Represents an application user with an optional organization association |
 | CertificateSubmission | Represents a certificate submission |
 | CertificateReview | Represents certificate review information |
 | CertificateAuditEvent | Represents a certificate-related audit event |
@@ -717,12 +803,10 @@ The project follows these architectural objectives:
 
 ```mermaid
 erDiagram
-    ORGANIZATION ||--o{ ORGANIZATION_USER : associates
-    APPLICATION_USER ||--o{ ORGANIZATION_USER : belongs_to
+    ORGANIZATION o|--o{ APPLICATION_USER : associates
     ORGANIZATION ||--o{ CERTIFICATE_SUBMISSION : owns
-    APPLICATION_USER ||--o{ CERTIFICATE_SUBMISSION : submits
-    CERTIFICATE_SUBMISSION ||--o{ CERTIFICATE_REVIEW : reviewed_through
-    CERTIFICATE_SUBMISSION ||--o{ CERTIFICATE_AUDIT_EVENT : tracked_by
+    CERTIFICATE_SUBMISSION ||--o| CERTIFICATE_REVIEW : reviewed_through
+    CERTIFICATE_SUBMISSION o|--o{ CERTIFICATE_AUDIT_EVENT : tracked_by
 ```
 
 This diagram represents the conceptual business domain.
@@ -754,13 +838,11 @@ Responsibilities include:
 - Organization association.
 - User onboarding.
 
-### 13.5. OrganizationUser
+The organization association is implemented directly through `ApplicationUser.OrganizationId` and the `Organization` navigation property. The foreign key is nullable for internal users. There is no separate organization-user junction entity.
 
-Represents the relationship between organizations and application users.
+Certificate submissions also retain the submitting user identifier (`UploadedByUserId`); this is not shown as a configured foreign key in the ER diagram.
 
-This relationship supports controlled access to organization-specific information.
-
-### 13.6. CertificateSubmission
+### 13.5. CertificateSubmission
 
 Represents a submitted public SSL/TLS certificate.
 
@@ -773,7 +855,7 @@ Responsibilities include:
 - Certificate validity period.
 - Certificate status.
 
-### 13.7. CertificateReview
+### 13.6. CertificateReview
 
 Represents administrative review information associated with certificate submissions.
 
@@ -784,7 +866,7 @@ Responsibilities include:
 - Administrative accountability.
 - Historical review information.
 
-### 13.8. CertificateAuditEvent
+### 13.7. CertificateAuditEvent
 
 Represents a relevant certificate-related business event.
 
@@ -1308,6 +1390,7 @@ Scope:
 - Continuous integration.
 - Optimistic concurrency.
 - User interface improvements.
+- Centralized validation and application constants.
 
 Status: Implemented within the Advanced development phase, subject to the latest verification results.
 
@@ -1586,6 +1669,7 @@ Explain:
 - Database relationships.
 - Certificate storage.
 - Separation of application responsibilities.
+- Shared constants in the Common directory.
 
 ### Step 12 – Future Development
 
@@ -1635,4 +1719,8 @@ Its long-term potential extends beyond the educational program into enterprise c
 
 **Project:** SecureCert Portal
 
-**Developed as part of the SoftUni ASP.NET Fundamentals and ASP.NET Advanced educational program.**
+**Developed as part of the SoftUni ASP.NET Fundamentals and ASP.NET Advanced Course.**
+
+
+
+
